@@ -79,6 +79,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
   <div class="stat"><small>단계</small><b id="level">1</b></div>
   <div class="stat"><small>폭파</small><b id="hits">0</b></div>
   <div class="stat"><small>놓침</small><b id="miss">0</b></div>
+  <div class="stat"><small>방어막</small><b id="shield">10</b></div>
   <div class="stat"><small>남은 시간</small><b id="time">–</b></div>
   <button id="pause" type="button">일시정지</button>
   <button id="mute" type="button">소리 켜짐</button>
@@ -91,7 +92,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
   <div id="ov">
     <div class="panel" id="menu">
       <h2 id="ovTitle">글자 폭파 타자 연습</h2>
-      <p id="ovText">떨어지는 글자를 쳐서 터뜨리세요. 키보드까지 내려오면 점수가 깎여요.</p>
+      <p id="ovText">떨어지는 글자를 쳐서 터뜨리세요. 글자가 떨어지면 방어막이 깨지고, 깨진 자리로는 키보드까지 내려와 점수가 깎여요. 방어막이 다 깨지면 끝나요.</p>
+      <p class="tip" style="margin-top:0"><b style="color:#ffd23f">황금 글자</b>를 터뜨리면 화면의 글자가 모두 터지고, <b style="color:#9be7ff">얼음 글자</b>를 터뜨리면 잠깐 느려져요. 단계가 오를 때마다 방어막 한 칸이 고쳐져요.</p>
       <div id="result" hidden></div>
       <h3>연습 종류</h3>
       <div class="opts" id="modes">
@@ -229,6 +231,7 @@ const sfx = {
     tone('triangle', 700, 1400, .08, .08);
   },
   miss(){ tone('sawtooth', 220, 70, .55, .22); tone('square', 110, 55, .55, .12); },
+  crack(){ tone('square', 520, 90, .18, .14); tone('sawtooth', 160, 60, .25, .1); },
   wrong(){ tone('triangle', 240, 160, .12, .12); },
   level(){ [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, .14, .12, i * .08)); }
 };
@@ -245,7 +248,8 @@ ro.observe(cv);
 
 const stars = Array.from({length: 90}, () => ({x: Math.random(), y: Math.random(), r: Math.random() * 1.6 + .3, p: Math.random() * 6}));
 const HUES = ['#4ee1ff', '#ffd23f', '#7cff6b', '#ff7ad9', '#a78bfa', '#ff9f43'];
-const MISS_PENALTY = 20;
+const MISS_PENALTY = 20, CRACK_PENALTY = 10, SEGS = 10, SEG_HP = 2, SHIELD_H = 18;
+let shields = [], slowT = 0;
 
 let mode = 'koL', limit = 60;
 let state = 'menu';
@@ -277,10 +281,14 @@ function spawn(){
   do { x = w / 2 + 10 + Math.random() * Math.max(1, W - w - 20); }
   while (items.some(i => i.y < 90 && Math.abs(i.x - x) < (i.w + w) / 2 + 8) && ++tries < 12);
   const fall = isWords() ? Math.max(5, 12 - level * .6) : Math.max(3.2, 8.5 - level * .45);
-  items.push({text, x, y: -30, w, vy: H / fall, color: rand(HUES), t: Math.random() * 6});
+  const roll = Math.random();
+  const kind = level >= 2 && roll < .05 ? 'gold' : level >= 2 && roll < .1 ? 'ice' : '';
+  const color = kind === 'gold' ? '#ffd23f' : kind === 'ice' ? '#9be7ff' : rand(HUES);
+  items.push({text, x, y: -30, w, vy: H / fall, color, kind, t: Math.random() * 6});
 }
 
 function explode(it, gain){
+  if (!items.includes(it)) return;
   for (let i = 0; i < 34; i++){
     const a = Math.random() * Math.PI * 2, s = 80 + Math.random() * 340;
     parts.push({x: it.x, y: it.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: .5 + Math.random() * .5, max: 1, r: 2 + Math.random() * 4, c: Math.random() < .4 ? '#fff3b0' : it.color});
@@ -290,9 +298,18 @@ function explode(it, gain){
   items.splice(items.indexOf(it), 1);
   score += gain; hits++;
   sfx.boom();
+  if (it.kind === 'gold'){
+    floats.push({text: '모두 폭파!', x: W / 2, y: H * .4, life: 1.4, c: '#ffd23f', big: true});
+    for (const o of [...items]) explode(o, 5);
+  } else if (it.kind === 'ice'){
+    slowT = 4;
+    floats.push({text: '얼음! 느려져요', x: W / 2, y: H * .4, life: 1.4, c: '#9be7ff', big: true});
+  }
   const per = isWords() ? 6 : 12;
   if (hits % per === 0){
     level++; sfx.level();
+    const lowSeg = shields.reduce((m, h, i) => h < shields[m] ? i : m, 0);
+    if (shields[lowSeg] < SEG_HP) shields[lowSeg]++;
     floats.push({text: level + '단계!', x: W / 2, y: H * .3, life: 1.6, c: '#4ee1ff', big: true});
   }
   updateHud();
@@ -309,7 +326,20 @@ function missed(it){
   updateHud();
 }
 
+function crack(it, seg){
+  items.splice(items.indexOf(it), 1);
+  shields[seg]--; score -= CRACK_PENALTY; miss++;
+  shake = .2;
+  const y = H - SHIELD_H;
+  floats.push({text: '-' + CRACK_PENALTY, x: it.x, y: y - 30, life: 1, c: '#ff9f43'});
+  for (let i = 0; i < 16; i++) parts.push({x: it.x, y, vx: (Math.random() - .5) * 300, vy: -Math.random() * 280, life: .6, max: .6, r: 2 + Math.random() * 3, c: shields[seg] ? '#ff9f43' : '#8a86b8'});
+  sfx.crack();
+  updateHud();
+  if (!shields.some(h => h > 0)) gameOver('방어막이 모두 깨졌어요!');
+}
+
 function updateHud(){
+  $('#shield').textContent = shields.filter(h => h > 0).length;
   $('#score').textContent = score;
   $('#level').textContent = level;
   $('#hits').textContent = hits;
@@ -449,6 +479,7 @@ function start(){
   audio();
   items = []; parts = []; floats = [];
   score = 0; level = 1; hits = 0; miss = 0; wrong = 0; strokes = 0;
+  shields = Array(SEGS).fill(SEG_HP); slowT = 0;
   remain = limit; played = 0; spawnT = 0.3; seq = []; enBuf = '';
   typed.classList.toggle('letters', !isWords());
   $('#typedHint').textContent = isWords() ? 'Enter 또는 Space로 발사, 맞으면 자동으로 터져요' : '떨어지는 글자 키를 누르세요';
@@ -472,12 +503,13 @@ function togglePause(){
   }
 }
 
-function gameOver(){
+function gameOver(reason){
+  if (state === 'over') return;
   state = 'over';
   const min = Math.max(played / 60, 1 / 60);
   const tries = hits + miss + wrong;
   const acc = tries ? Math.round(hits / tries * 100) : 0;
-  $('#ovTitle').textContent = '끝!';
+  $('#ovTitle').textContent = reason || '끝!';
   $('#ovText').textContent = score >= 0 ? '잘했어요. 한 번 더 해 볼까요?' : '글자가 많이 내려왔어요. 다시 도전!';
   const r = $('#result');
   r.innerHTML = [['점수', score], ['폭파', hits], ['놓침', miss], ['정확도', acc + '%'], ['분당 타수', Math.round(strokes / min)]]
@@ -514,6 +546,27 @@ function draw(t){
   dg.addColorStop(1, `rgba(255,59,92,${.25 + (danger > .75 ? .35 * (.5 + .5 * Math.sin(t * 12)) : 0)})`);
   ctx.fillStyle = dg; ctx.fillRect(0, H - 60, W, 60);
 
+  // 방어막
+  const sw = W / SEGS;
+  for (let i = 0; i < shields.length; i++){
+    const h = shields[i], x = i * sw + 3, y = H - SHIELD_H;
+    if (h <= 0){
+      ctx.fillStyle = 'rgba(138,134,184,.35)';
+      for (let k = 0; k < 4; k++) ctx.fillRect(x + k * sw / 4 + 2, H - 6 - (k % 2) * 3, sw / 6, 4 + (k % 2) * 3);
+      continue;
+    }
+    const col = h === SEG_HP ? '78,225,255' : '255,159,67';
+    ctx.shadowColor = `rgb(${col})`; ctx.shadowBlur = 12;
+    roundRect(x, y, sw - 6, SHIELD_H - 4, 6);
+    ctx.fillStyle = `rgba(${col},${.35 + .1 * Math.sin(t * 3 + i)})`; ctx.fill();
+    ctx.shadowBlur = 0; ctx.lineWidth = 2; ctx.strokeStyle = `rgb(${col})`; ctx.stroke();
+    if (h < SEG_HP){
+      ctx.beginPath(); ctx.moveTo(x + sw * .3, y); ctx.lineTo(x + sw * .45, y + 7); ctx.lineTo(x + sw * .38, y + 14);
+      ctx.moveTo(x + sw * .45, y + 7); ctx.lineTo(x + sw * .62, y + 10); ctx.strokeStyle = 'rgba(20,10,0,.8)'; ctx.stroke();
+    }
+  }
+  if (slowT > 0){ ctx.fillStyle = `rgba(155,231,255,${.12 * Math.min(1, slowT)})`; ctx.fillRect(0, 0, W, H); }
+
   const b = isWords() ? buffer().toLowerCase() : '';
   for (const it of items){
     if (isWords()){
@@ -538,6 +591,10 @@ function draw(t){
       ctx.font = '30px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(10,8,30,.8)'; ctx.strokeText(it.text, it.x, it.y + 2);
       ctx.fillStyle = '#fff'; ctx.fillText(it.text, it.x, it.y + 2);
+    }
+    if (it.kind){
+      ctx.font = '13px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = it.color; ctx.fillText(it.kind === 'gold' ? '★ 모두 폭파' : '❄ 느리게', it.x, it.y - (isWords() ? 32 : 38));
     }
   }
 
@@ -572,10 +629,16 @@ function step(dt){
       spawn();
       spawnT = isWords() ? Math.max(1.1, 2.8 - level * .17) : Math.max(.45, 1.35 - level * .08);
     }
+    slowT = Math.max(0, slowT - dt);
+    const speed = slowT > 0 ? .35 : 1;
+    const half = isWords() ? 22 : 26;
     for (const it of [...items]){
-      it.y += it.vy * dt;
-      if (!isWords()) it.x += Math.sin((it.t += dt * 2)) * 12 * dt;
-      if (it.y >= H - (isWords() ? 22 : 26)) missed(it);
+      if (state !== 'play') break;
+      it.y += it.vy * dt * speed;
+      if (!isWords()) it.x += Math.sin((it.t += dt * 2)) * 12 * dt * speed;
+      const seg = Math.min(SEGS - 1, Math.max(0, Math.floor(it.x / W * SEGS)));
+      if (shields[seg] > 0 && it.y >= H - SHIELD_H - half) crack(it, seg);
+      else if (it.y >= H - half) missed(it);
     }
     if (Math.floor(played) !== Math.floor(played - dt)) updateHud();
   }
