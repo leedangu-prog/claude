@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>타자 연습 글자 폭파</title>
+<meta name="claude:search" content="하늘에서 떨어지는 글자와 낱말을 키보드로 쳐서 터뜨리는 타자 연습 게임. 화면 아래 가운데에 키보드가 있고 누른 키가 눌리듯 움직이며, 글자가 키보드까지 내려오면 점수가 깎이고 경고음이 난다. 한글 자리, 영어 자리, 한글 낱말, 영어 낱말 모드가 있는 산성비 같은 타자 게임.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0d0b26;--ink:#f3f1ff;--muted:#a59fd6;--accent:#ff6b35;--cyan:#4ee1ff;--red:#ff3b5c;--gold:#ffd23f;--case:#17143a;--key:#2b2660;--key-top:#3a3480}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;user-select:none;-webkit-user-select:none}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 16px;background:#0a0920;border-bottom:1px solid #26215a}
+h1{font:400 24px/1.05 "Black Han Sans",sans-serif;margin:0;color:var(--gold);margin-inline-end:auto}
+.stat{display:flex;flex-direction:column;align-items:center;line-height:1.1}
+.stat small{font-size:13px;color:var(--muted)}
+.stat b{font:400 22px "Jua",sans-serif}
+#score{color:var(--cyan)}
+header button{font:700 14px "Noto Sans KR",sans-serif;color:var(--ink);background:#26215a;border:0;border-radius:10px;min-height:40px;padding:0 14px;cursor:pointer}
+header button:hover{background:#352e7a}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#stage{position:relative;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#typed{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-width:220px;max-width:90%;padding:12px 26px;text-align:center;border-radius:18px;background:rgba(13,11,38,.62);border:2px solid rgba(78,225,255,.45);box-shadow:0 0 30px rgba(78,225,255,.18);pointer-events:none;backdrop-filter:blur(3px)}
+#typed .txt{font:400 44px/1.1 "Jua",sans-serif;min-height:48px;white-space:pre;color:#fff}
+#typed .txt::after{content:"";display:inline-block;width:3px;height:38px;margin-inline-start:4px;vertical-align:-4px;background:var(--cyan);animation:blink 1s steps(1) infinite}
+#typed.letters .txt::after{display:none}
+#typed small{display:block;font-size:13px;color:var(--muted)}
+#typed.pop .txt{animation:pop .18s ease-out}
+#typed.bad{border-color:var(--red);animation:shake .3s}
+@keyframes blink{50%{opacity:0}}
+@keyframes pop{0%{transform:scale(1.35);color:var(--gold)}100%{transform:scale(1)}}
+@keyframes shake{25%{transform:translate(calc(-50% - 8px),-50%)}75%{transform:translate(calc(-50% + 8px),-50%)}}
+#flash{position:absolute;inset:auto 0 0 0;height:45%;background:linear-gradient(to top,rgba(255,59,92,.55),transparent);opacity:0;pointer-events:none;transition:opacity .4s}
+#flash.on{opacity:1;transition:none}
+
+/* keyboard */
+#kbwrap{display:flex;justify-content:center;padding:12px 10px 14px;background:linear-gradient(#211c52,#0a0920);border-top:3px solid var(--red);box-shadow:0 -6px 24px rgba(255,59,92,.35)}
+#kb{width:min(980px,100%);background:var(--case);border-radius:18px;padding:10px;box-shadow:inset 0 2px 0 #2c2770,0 10px 30px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:6px}
+.row{display:flex;gap:6px}
+.key{flex:1 1 0;position:relative;height:clamp(34px,6.2vh,54px);border-radius:9px;background:linear-gradient(var(--key-top),var(--key));border-bottom:5px solid #15123a;box-shadow:0 3px 0 #08061c;display:flex;flex-direction:column;align-items:center;justify-content:center;font:400 clamp(11px,1.5vw,15px) "Noto Sans KR",sans-serif;color:#d9d5ff;cursor:pointer;transition:transform .05s,border-width .05s,box-shadow .05s,background .1s;touch-action:manipulation;overflow:hidden}
+.key .k{font:400 clamp(14px,2.2vw,22px)/1 "Jua",sans-serif;color:#fff}
+.key .e{font-size:clamp(10px,1.2vw,12px);color:var(--muted);line-height:1}
+.key.mod{font-size:clamp(10px,1.2vw,13px);color:var(--muted);background:linear-gradient(#2a2558,#221e4c)}
+.key.home::after{content:"";position:absolute;bottom:2px;width:12px;height:2px;border-radius:2px;background:var(--muted)}
+.key.hint{background:linear-gradient(#3e6f8a,#2a4f6a);box-shadow:0 3px 0 #08061c,0 0 14px rgba(78,225,255,.6)}
+.key.down{transform:translateY(4px);border-bottom-width:1px;box-shadow:0 0 0 #08061c,0 0 18px rgba(255,210,63,.75);background:linear-gradient(#ffd23f,#ff9f1c)}
+.key.down .k,.key.down .e,.key.down{color:#2a1600}
+.key.sticky{background:linear-gradient(#5b4fd0,#4338a8)}
+
+/* overlay */
+#ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,6,28,.72);padding:16px;z-index:5;overflow:auto}
+#ov[hidden]{display:none}
+.panel{width:min(560px,100%);background:#1a1645;border:2px solid #3a3480;border-radius:22px;padding:22px 24px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.panel h2{font:400 40px/1.05 "Black Han Sans",sans-serif;margin:0 0 6px;color:var(--gold)}
+.panel p{margin:4px 0 14px;color:#cfcaf5}
+.panel h3{font-size:14px;color:var(--muted);margin:14px 0 8px;font-weight:700}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.opts button{min-height:46px;border-radius:12px;border:2px solid #3a3480;background:#231e58;color:var(--ink);font:700 15px "Noto Sans KR",sans-serif;cursor:pointer}
+.opts button[aria-pressed=true]{background:var(--cyan);border-color:var(--cyan);color:#06162a}
+#go{margin-top:18px;width:100%;min-height:54px;border:0;border-radius:14px;background:var(--accent);color:#fff;font:400 26px "Black Han Sans",sans-serif;cursor:pointer;box-shadow:0 5px 0 #b83d12}
+#go:active{transform:translateY(4px);box-shadow:0 1px 0 #b83d12}
+#result{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:10px 0 4px}
+#result div{background:#231e58;border-radius:12px;padding:8px}
+#result b{display:block;font:400 30px "Jua",sans-serif;color:var(--cyan)}
+#result small{color:var(--muted);font-size:13px}
+.tip{font-size:13px;color:var(--muted);margin-top:10px}
+@media (max-width:600px){h1{font-size:20px;width:100%}.stat b{font-size:19px}#typed .txt{font-size:34px}.row{gap:3px}#kb{gap:4px;padding:6px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>글자 폭파 타자 연습</h1>
+  <div class="stat"><small>점수</small><b id="score">0</b></div>
+  <div class="stat"><small>단계</small><b id="level">1</b></div>
+  <div class="stat"><small>폭파</small><b id="hits">0</b></div>
+  <div class="stat"><small>놓침</small><b id="miss">0</b></div>
+  <div class="stat"><small>남은 시간</small><b id="time">–</b></div>
+  <button id="pause" type="button">일시정지</button>
+  <button id="mute" type="button">소리 켜짐</button>
+</header>
+
+<main id="stage">
+  <canvas id="cv"></canvas>
+  <div id="flash"></div>
+  <div id="typed"><div class="txt"></div><small id="typedHint">Enter 또는 Space로 발사, 맞으면 자동으로 터져요</small></div>
+  <div id="ov">
+    <div class="panel" id="menu">
+      <h2 id="ovTitle">글자 폭파 타자 연습</h2>
+      <p id="ovText">떨어지는 글자를 쳐서 터뜨리세요. 키보드까지 내려오면 점수가 깎여요.</p>
+      <div id="result" hidden></div>
+      <h3>연습 종류</h3>
+      <div class="opts" id="modes">
+        <button type="button" data-mode="koL" aria-pressed="true">한글 자리</button>
+        <button type="button" data-mode="enL" aria-pressed="false">영어 자리</button>
+        <button type="button" data-mode="koW" aria-pressed="false">한글 낱말</button>
+        <button type="button" data-mode="enW" aria-pressed="false">영어 낱말</button>
+      </div>
+      <h3>시간</h3>
+      <div class="opts" id="times">
+        <button type="button" data-t="60" aria-pressed="true">1분</button>
+        <button type="button" data-t="120" aria-pressed="false">2분</button>
+        <button type="button" data-t="0" aria-pressed="false">무제한</button>
+      </div>
+      <button id="go" type="button">시작하기</button>
+      <div class="tip">Enter: 시작 · Esc: 일시정지 · 한/영 상태와 상관없이 칠 수 있어요</div>
+    </div>
+  </div>
+</main>
+
+<div id="kbwrap"><div id="kb" data-lang="ko"></div></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+
+/* ---------- 자판 ---------- */
+const KO = {Q:'ㅂ',W:'ㅈ',E:'ㄷ',R:'ㄱ',T:'ㅅ',Y:'ㅛ',U:'ㅕ',I:'ㅑ',O:'ㅐ',P:'ㅔ',A:'ㅁ',S:'ㄴ',D:'ㅇ',F:'ㄹ',G:'ㅎ',H:'ㅗ',J:'ㅓ',K:'ㅏ',L:'ㅣ',Z:'ㅋ',X:'ㅌ',C:'ㅊ',V:'ㅍ',B:'ㅠ',N:'ㅜ',M:'ㅡ'};
+const KS = {Q:'ㅃ',W:'ㅉ',E:'ㄸ',R:'ㄲ',T:'ㅆ',O:'ㅒ',P:'ㅖ'};
+const REV = {};
+for (const L in KO) REV[KO[L]] = {code:'Key'+L, shift:false};
+for (const L in KS) REV[KS[L]] = {code:'Key'+L, shift:true};
+
+const letters = s => [...s].map(c => ['Key'+c, c]);
+const ROWS = [
+  [['Backquote','`'],...[...'1234567890'].map(d=>['Digit'+d,d]),['Minus','-'],['Equal','='],['Backspace','지우기',2,1]],
+  [['Tab','Tab',1.5,1],...letters('QWERTYUIOP'),['BracketLeft','['],['BracketRight',']'],['Backslash','\\',1.5]],
+  [['CapsLock','Caps',1.8,1],...letters('ASDFGHJKL'),['Semicolon',';'],['Quote',"'"],['Enter','Enter',2.2,1]],
+  [['ShiftLeft','Shift',2.4,1],...letters('ZXCVBNM'),['Comma',','],['Period','.'],['Slash','/'],['ShiftRight','Shift',2.6,1]],
+  [['ControlLeft','Ctrl',1.4,1],['AltLeft','Alt',1.4,1],['Space','',7,0],['AltRight','한/영',1.4,1],['ControlRight','Ctrl',1.4,1]]
+];
+const HOME = ['KeyF','KeyJ'];
+$('#kb').innerHTML = ROWS.map(r => '<div class="row">' + r.map(([code,label,w=1,mod]) => {
+  const L = code.startsWith('Key') ? code[3] : '';
+  const inner = L
+    ? `<span class="k">${KO[L]}${KS[L] ? '<small style="font-size:.6em;opacity:.7"> ' + KS[L] + '</small>' : ''}</span><span class="e">${L}</span>`
+    : `<span>${label}</span>`;
+  return `<div class="key${mod ? ' mod' : ''}${HOME.includes(code) ? ' home' : ''}" data-code="${code}" style="flex-grow:${w}">${inner}</div>`;
+}).join('') + '</div>').join('');
+const keyEls = {};
+document.querySelectorAll('.key').forEach(k => keyEls[k.dataset.code] = k);
+function setLang(ko){
+  for (const code in keyEls){
+    if (!code.startsWith('Key')) continue;
+    const L = code[3], el = keyEls[code];
+    el.querySelector('.k').innerHTML = ko ? KO[L] + (KS[L] ? '<small style="font-size:.6em;opacity:.7"> ' + KS[L] + '</small>' : '') : L;
+    el.querySelector('.e').textContent = ko ? L : KO[L];
+  }
+}
+
+/* ---------- 한글 조합 ---------- */
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+const JONG = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+const VC = {'ㅗㅏ':'ㅘ','ㅗㅐ':'ㅙ','ㅗㅣ':'ㅚ','ㅜㅓ':'ㅝ','ㅜㅔ':'ㅞ','ㅜㅣ':'ㅟ','ㅡㅣ':'ㅢ'};
+const FC = {'ㄱㅅ':'ㄳ','ㄴㅈ':'ㄵ','ㄴㅎ':'ㄶ','ㄹㄱ':'ㄺ','ㄹㅁ':'ㄻ','ㄹㅂ':'ㄼ','ㄹㅅ':'ㄽ','ㄹㅌ':'ㄾ','ㄹㅍ':'ㄿ','ㄹㅎ':'ㅀ','ㅂㅅ':'ㅄ'};
+const FS = {};
+for (const k in FC) FS[FC[k]] = [...k];
+const isV = j => JUNG.includes(j);
+
+function compose(seq){
+  let out = '', c = '', v = '', f = '';
+  const flush = () => {
+    if (c && v) out += String.fromCharCode(0xAC00 + (CHO.indexOf(c) * 21 + JUNG.indexOf(v)) * 28 + JONG.indexOf(f));
+    else out += c + v;
+    c = v = f = '';
+  };
+  for (const j of seq){
+    if (!isV(j)){
+      if (c && v){
+        if (!f && JONG.includes(j)) f = j;
+        else if (f && FC[f + j]) f = FC[f + j];
+        else { flush(); c = j; }
+      } else { flush(); c = j; }
+    } else if (f){
+      let move = f;
+      if (FS[f]) [f, move] = FS[f]; else f = '';
+      flush(); c = move; v = j;
+    } else if (v){
+      if (VC[v + j]) v = VC[v + j];
+      else { flush(); v = j; }
+    } else v = j;
+  }
+  flush();
+  return out;
+}
+
+/* ---------- 낱말 ---------- */
+const KO_WORDS = '사과 바나나 학교 친구 하늘 바다 구름 나무 꽃잎 기차 비행기 자동차 우유 커피 컴퓨터 키보드 연필 공책 가방 시계 모자 신발 우산 고양이 강아지 토끼 호랑이 사자 코끼리 거북이 다람쥐 햇빛 달빛 별자리 무지개 눈사람 겨울 여름 가을 아침 저녁 점심 노래 음악 그림 사진 편지 선물 생일 행복 사랑 웃음 희망 용기 지혜 도서관 운동장 놀이터 병원 우체국 시장 공원 지하철 버스 택시 자전거 배추 감자 고구마 당근 수박 포도 딸기 복숭아 김치 라면 떡볶이 냉장고 텔레비전 창문 계단 엘리베이터 한글 타자 연습 폭발 우주 로켓 행성 은하수'.split(' ');
+const EN_WORDS = 'apple river planet rocket garden window coffee music piano guitar keyboard monkey tiger zebra orange banana cloud storm thunder winter summer autumn spring ocean island forest desert castle dragon wizard knight silver golden purple yellow pencil paper letter phone camera bridge tunnel train bicycle school friend family happy smile laugh dream light shadow flower butter cookie pizza cheese honey jacket pocket rabbit turtle eagle falcon comet galaxy meteor nebula laser robot puzzle quick jump fox lazy brown'.split(' ');
+const KO_LET = Object.values(KO), KO_SH = Object.values(KS);
+const EN_LET = 'abcdefghijklmnopqrstuvwxyz'.split('');
+
+/* ---------- 소리 ---------- */
+let ac = null, muted = false, noiseBuf = null;
+function audio(){
+  if (muted) return null;
+  try {
+    if (!ac){
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  } catch (e) { return null; }
+}
+function tone(type, f1, f2, dur, vol, delay = 0){
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = {
+  click(){ tone('square', 900, 600, .03, .03); },
+  boom(){
+    const a = audio(); if (!a) return;
+    const t = a.currentTime, s = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = noiseBuf; fl.type = 'lowpass'; fl.frequency.setValueAtTime(3000, t); fl.frequency.exponentialRampToValueAtTime(200, t + .4);
+    g.gain.setValueAtTime(.45, t); g.gain.exponentialRampToValueAtTime(0.0001, t + .45);
+    s.connect(fl).connect(g).connect(a.destination); s.start(t); s.stop(t + .5);
+    tone('sine', 180, 50, .3, .35);
+    tone('triangle', 700, 1400, .08, .08);
+  },
+  miss(){ tone('sawtooth', 220, 70, .55, .22); tone('square', 110, 55, .55, .12); },
+  wrong(){ tone('triangle', 240, 160, .12, .12); },
+  level(){ [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, .14, .12, i * .08)); }
+};
+
+/* ---------- 게임 상태 ---------- */
+const cv = $('#cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, dpr = 1;
+const ro = new ResizeObserver(() => {
+  dpr = window.devicePixelRatio || 1;
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+});
+ro.observe(cv);
+
+const stars = Array.from({length: 90}, () => ({x: Math.random(), y: Math.random(), r: Math.random() * 1.6 + .3, p: Math.random() * 6}));
+const HUES = ['#4ee1ff', '#ffd23f', '#7cff6b', '#ff7ad9', '#a78bfa', '#ff9f43'];
+const MISS_PENALTY = 20;
+
+let mode = 'koL', limit = 60;
+let state = 'menu';
+let items = [], parts = [], floats = [];
+let score = 0, level = 1, hits = 0, miss = 0, wrong = 0, strokes = 0;
+let remain = 0, played = 0, spawnT = 0, shake = 0;
+let seq = [], enBuf = '', sticky = false, hintCode = null;
+
+const isWords = () => mode === 'koW' || mode === 'enW';
+const isKo = () => mode === 'koL' || mode === 'koW';
+const rand = a => a[Math.floor(Math.random() * a.length)];
+
+function buffer(){ return mode === 'koW' ? compose(seq) : enBuf; }
+
+function newText(){
+  if (mode === 'koL') return (level >= 3 && Math.random() < .12) ? rand(KO_SH) : rand(KO_LET);
+  if (mode === 'enL') return rand(EN_LET);
+  const list = mode === 'koW' ? KO_WORDS : EN_WORDS;
+  let w, tries = 0;
+  do { w = rand(list); } while (items.some(i => i.text === w) && ++tries < 20);
+  return w;
+}
+
+function spawn(){
+  const text = newText();
+  ctx.font = isWords() ? '26px Jua, sans-serif' : '30px Jua, sans-serif';
+  const w = isWords() ? ctx.measureText(text).width + 36 : 56;
+  let x, tries = 0;
+  do { x = w / 2 + 10 + Math.random() * Math.max(1, W - w - 20); }
+  while (items.some(i => i.y < 90 && Math.abs(i.x - x) < (i.w + w) / 2 + 8) && ++tries < 12);
+  const fall = isWords() ? Math.max(5, 12 - level * .6) : Math.max(3.2, 8.5 - level * .45);
+  items.push({text, x, y: -30, w, vy: H / fall, color: rand(HUES), t: Math.random() * 6});
+}
+
+function explode(it, gain){
+  for (let i = 0; i < 34; i++){
+    const a = Math.random() * Math.PI * 2, s = 80 + Math.random() * 340;
+    parts.push({x: it.x, y: it.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: .5 + Math.random() * .5, max: 1, r: 2 + Math.random() * 4, c: Math.random() < .4 ? '#fff3b0' : it.color});
+  }
+  parts.push({ring: true, x: it.x, y: it.y, life: .45, max: .45, c: it.color});
+  floats.push({text: '+' + gain, x: it.x, y: it.y - 10, life: 1, c: '#ffd23f'});
+  items.splice(items.indexOf(it), 1);
+  score += gain; hits++;
+  sfx.boom();
+  const per = isWords() ? 6 : 12;
+  if (hits % per === 0){
+    level++; sfx.level();
+    floats.push({text: level + '단계!', x: W / 2, y: H * .3, life: 1.6, c: '#4ee1ff', big: true});
+  }
+  updateHud();
+}
+
+function missed(it){
+  items.splice(items.indexOf(it), 1);
+  score -= MISS_PENALTY; miss++;
+  shake = .35;
+  floats.push({text: '-' + MISS_PENALTY, x: it.x, y: H - 40, life: 1.1, c: '#ff3b5c'});
+  for (let i = 0; i < 14; i++) parts.push({x: it.x, y: H - 4, vx: (Math.random() - .5) * 260, vy: -Math.random() * 260, life: .6, max: .6, r: 3, c: '#ff3b5c'});
+  sfx.miss();
+  const fl = $('#flash'); fl.classList.add('on'); setTimeout(() => fl.classList.remove('on'), 90);
+  updateHud();
+}
+
+function updateHud(){
+  $('#score').textContent = score;
+  $('#level').textContent = level;
+  $('#hits').textContent = hits;
+  $('#miss').textContent = miss;
+  $('#time').textContent = limit ? Math.ceil(Math.max(0, remain)) + '초' : '∞';
+}
+
+/* ---------- 입력 표시 ---------- */
+const typed = $('#typed'), typedTxt = typed.querySelector('.txt');
+function showTyped(s){
+  typedTxt.textContent = s;
+  if (!isWords()){ typed.classList.remove('pop'); void typed.offsetWidth; typed.classList.add('pop'); }
+}
+function badInput(){
+  wrong++; sfx.wrong();
+  typed.classList.remove('bad'); void typed.offsetWidth; typed.classList.add('bad');
+}
+
+function charFor(code, shift){
+  if (!code.startsWith('Key')) return null;
+  const L = code[3];
+  if (isKo()) return (shift && KS[L]) || KO[L];
+  return L.toLowerCase();
+}
+
+function lowest(pred){
+  let best = null;
+  for (const it of items) if (pred(it) && (!best || it.y > best.y)) best = it;
+  return best;
+}
+
+function tryWord(force){
+  const b = buffer().toLowerCase();
+  if (!b){ return; }
+  const it = lowest(i => i.text.toLowerCase() === b);
+  if (it){
+    strokes += mode === 'koW' ? seq.length : enBuf.length;
+    explode(it, 10 * it.text.length + level * 2);
+    seq = []; enBuf = ''; showTyped('');
+  } else if (force){
+    badInput(); seq = []; enBuf = ''; showTyped('');
+  }
+}
+
+function handleKey(code, shift){
+  if (state === 'menu' || state === 'over'){ if (code === 'Enter' || code === 'NumpadEnter') start(); return; }
+  if (code === 'Escape'){ togglePause(); return; }
+  if (state !== 'play') return;
+  sfx.click();
+  if (!isWords()){
+    const ch = charFor(code, shift);
+    if (!ch) return;
+    showTyped(ch);
+    const it = lowest(i => i.text === ch);
+    if (it){ strokes++; explode(it, 10 + level); } else badInput();
+    return;
+  }
+  if (code === 'Backspace'){
+    if (mode === 'koW') seq.pop(); else enBuf = enBuf.slice(0, -1);
+  } else if (code === 'Enter' || code === 'Space' || code === 'NumpadEnter'){
+    tryWord(true); return;
+  } else {
+    const ch = charFor(code, shift);
+    if (!ch) return;
+    if (mode === 'koW') seq.push(ch); else enBuf += ch;
+  }
+  showTyped(buffer());
+  tryWord(false);
+}
+
+/* ---------- 키보드 이벤트 ---------- */
+function press(code){ const k = keyEls[code]; if (k) k.classList.add('down'); }
+function release(code){ const k = keyEls[code]; if (k) k.classList.remove('down'); }
+
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || /^F\d+$/.test(e.key)) return;
+  if (e.target.closest && e.target.closest('button') && e.code === 'Space' && state !== 'play') return;
+  e.preventDefault();
+  press(e.code);
+  if (e.repeat && !['Backspace'].includes(e.code)) return;
+  handleKey(e.code, e.shiftKey);
+});
+addEventListener('keyup', e => release(e.code));
+addEventListener('blur', () => document.querySelectorAll('.key.down').forEach(k => k.classList.remove('down')));
+
+$('#kb').addEventListener('pointerdown', e => {
+  const k = e.target.closest('.key'); if (!k) return;
+  e.preventDefault();
+  const code = k.dataset.code;
+  if (code.startsWith('Shift')){
+    sticky = !sticky;
+    keyEls.ShiftLeft.classList.toggle('sticky', sticky); keyEls.ShiftRight.classList.toggle('sticky', sticky);
+    return;
+  }
+  press(code); setTimeout(() => release(code), 120);
+  handleKey(code, sticky);
+  if (sticky && code.startsWith('Key')){ sticky = false; keyEls.ShiftLeft.classList.remove('sticky'); keyEls.ShiftRight.classList.remove('sticky'); }
+});
+
+/* ---------- 힌트 키 ---------- */
+function setHint(){
+  let code = null, sh = false;
+  if (state === 'play' && !isWords()){
+    const it = lowest(() => true);
+    if (it){
+      if (isKo()){ const r = REV[it.text]; if (r){ code = r.code; sh = r.shift; } }
+      else code = 'Key' + it.text.toUpperCase();
+    }
+  }
+  const key = code ? code + (sh ? '+' : '') : null;
+  if (key === hintCode) return;
+  document.querySelectorAll('.key.hint').forEach(k => k.classList.remove('hint'));
+  hintCode = key;
+  if (code){ keyEls[code]?.classList.add('hint'); if (sh) keyEls.ShiftLeft.classList.add('hint'); }
+}
+
+/* ---------- 메뉴 ---------- */
+function pick(group, btn){
+  group.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn));
+}
+$('#modes').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  mode = b.dataset.mode; pick($('#modes'), b);
+  setLang(isKo()); $('#kb').dataset.lang = isKo() ? 'ko' : 'en';
+});
+$('#times').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  limit = +b.dataset.t; pick($('#times'), b);
+});
+$('#go').addEventListener('click', start);
+$('#pause').addEventListener('click', togglePause);
+$('#mute').addEventListener('click', () => {
+  muted = !muted; $('#mute').textContent = muted ? '소리 꺼짐' : '소리 켜짐';
+});
+
+function start(){
+  audio();
+  items = []; parts = []; floats = [];
+  score = 0; level = 1; hits = 0; miss = 0; wrong = 0; strokes = 0;
+  remain = limit; played = 0; spawnT = 0.3; seq = []; enBuf = '';
+  typed.classList.toggle('letters', !isWords());
+  $('#typedHint').textContent = isWords() ? 'Enter 또는 Space로 발사, 맞으면 자동으로 터져요' : '떨어지는 글자 키를 누르세요';
+  showTyped('');
+  state = 'play';
+  $('#ov').hidden = true;
+  $('#pause').textContent = '일시정지';
+  updateHud();
+}
+
+function togglePause(){
+  if (state === 'play'){
+    state = 'pause';
+    $('#ovTitle').textContent = '잠깐 멈춤';
+    $('#ovText').textContent = 'Esc를 누르면 이어서 해요. 시작하기를 누르면 처음부터 다시 해요.';
+    $('#result').hidden = true;
+    $('#ov').hidden = false;
+    $('#pause').textContent = '계속하기';
+  } else if (state === 'pause'){
+    state = 'play'; $('#ov').hidden = true; $('#pause').textContent = '일시정지';
+  }
+}
+
+function gameOver(){
+  state = 'over';
+  const min = Math.max(played / 60, 1 / 60);
+  const tries = hits + miss + wrong;
+  const acc = tries ? Math.round(hits / tries * 100) : 0;
+  $('#ovTitle').textContent = '끝!';
+  $('#ovText').textContent = score >= 0 ? '잘했어요. 한 번 더 해 볼까요?' : '글자가 많이 내려왔어요. 다시 도전!';
+  const r = $('#result');
+  r.innerHTML = [['점수', score], ['폭파', hits], ['놓침', miss], ['정확도', acc + '%'], ['분당 타수', Math.round(strokes / min)]]
+    .map(([l, v]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+  r.hidden = false;
+  $('#ov').hidden = false;
+  $('#go').textContent = '다시 하기';
+  setHint();
+}
+
+/* ---------- 그리기 ---------- */
+function roundRect(x, y, w, h, r){
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+function draw(t){
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#07061a'); g.addColorStop(.7, '#151046'); g.addColorStop(1, '#2a0f3a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (const s of stars){
+    ctx.globalAlpha = .35 + .35 * Math.sin(t * 1.5 + s.p);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  if (shake > 0) ctx.translate((Math.random() - .5) * 14 * shake / .35, (Math.random() - .5) * 10 * shake / .35);
+
+  // 위험선
+  const danger = items.reduce((m, i) => Math.max(m, i.y / H), 0);
+  const dg = ctx.createLinearGradient(0, H - 60, 0, H);
+  dg.addColorStop(0, 'rgba(255,59,92,0)');
+  dg.addColorStop(1, `rgba(255,59,92,${.25 + (danger > .75 ? .35 * (.5 + .5 * Math.sin(t * 12)) : 0)})`);
+  ctx.fillStyle = dg; ctx.fillRect(0, H - 60, W, 60);
+
+  const b = isWords() ? buffer().toLowerCase() : '';
+  for (const it of items){
+    if (isWords()){
+      ctx.font = '26px Jua, sans-serif';
+      const h = 44, x = it.x - it.w / 2, y = it.y - h / 2;
+      ctx.shadowColor = it.color; ctx.shadowBlur = 16;
+      roundRect(x, y, it.w, h, 22); ctx.fillStyle = 'rgba(20,16,60,.92)'; ctx.fill();
+      ctx.shadowBlur = 0; ctx.lineWidth = 2.5; ctx.strokeStyle = it.color; ctx.stroke();
+      let n = 0; const low = it.text.toLowerCase();
+      while (n < b.length && n < low.length && b[n] === low[n]) n++;
+      const tx = it.x - ctx.measureText(it.text).width / 2;
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffd23f'; ctx.fillText(it.text.slice(0, n), tx, it.y + 2);
+      ctx.fillStyle = '#fff'; ctx.fillText(it.text.slice(n), tx + ctx.measureText(it.text.slice(0, n)).width, it.y + 2);
+    } else {
+      const r = 26;
+      const rg = ctx.createRadialGradient(it.x - 8, it.y - 10, 4, it.x, it.y, r);
+      rg.addColorStop(0, '#ffffff'); rg.addColorStop(.25, it.color); rg.addColorStop(1, 'rgba(20,16,60,.9)');
+      ctx.shadowColor = it.color; ctx.shadowBlur = 20;
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(it.x, it.y, r, 0, 7); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.font = '30px Jua, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(10,8,30,.8)'; ctx.strokeText(it.text, it.x, it.y + 2);
+      ctx.fillStyle = '#fff'; ctx.fillText(it.text, it.x, it.y + 2);
+    }
+  }
+
+  for (const p of parts){
+    const k = Math.max(0, p.life / p.max);
+    if (p.ring){
+      ctx.globalAlpha = k; ctx.strokeStyle = p.c; ctx.lineWidth = 4 * k + 1;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 70 * (1 - k) + 10, 0, 7); ctx.stroke();
+    } else {
+      ctx.globalAlpha = k; ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (.4 + k), 0, 7); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const f of floats){
+    ctx.globalAlpha = Math.min(1, f.life);
+    ctx.font = f.big ? '52px "Black Han Sans", sans-serif' : '28px Jua, sans-serif';
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(8,6,28,.85)'; ctx.strokeText(f.text, f.x, f.y);
+    ctx.fillStyle = f.c; ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function step(dt){
+  if (state === 'play'){
+    played += dt;
+    if (limit){ remain -= dt; if (remain <= 0){ remain = 0; updateHud(); gameOver(); } }
+    spawnT -= dt;
+    const cap = (isWords() ? 4 : 6) + level;
+    if (spawnT <= 0 && items.length < cap){
+      spawn();
+      spawnT = isWords() ? Math.max(1.1, 2.8 - level * .17) : Math.max(.45, 1.35 - level * .08);
+    }
+    for (const it of [...items]){
+      it.y += it.vy * dt;
+      if (!isWords()) it.x += Math.sin((it.t += dt * 2)) * 12 * dt;
+      if (it.y >= H - (isWords() ? 22 : 26)) missed(it);
+    }
+    if (Math.floor(played) !== Math.floor(played - dt)) updateHud();
+  }
+  if (state !== 'pause'){
+    for (const p of parts){ p.life -= dt; if (!p.ring){ p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 520 * dt; p.vx *= .98; } }
+    parts = parts.filter(p => p.life > 0);
+    for (const f of floats){ f.life -= dt * (f.big ? .7 : 1); f.y -= (f.big ? 20 : 50) * dt; }
+    floats = floats.filter(f => f.life > 0);
+    shake = Math.max(0, shake - dt);
+  }
+  setHint();
+}
+
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (W && H){ step(dt); draw(now / 1000); }
+  requestAnimationFrame(loop);
+}
+updateHud();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
