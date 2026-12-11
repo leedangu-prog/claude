@@ -43,7 +43,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .row{display:flex;gap:6px}
 .key{flex:1 1 0;position:relative;height:clamp(34px,6.2vh,54px);border-radius:9px;background:linear-gradient(var(--key-top),var(--key));border-bottom:5px solid #15123a;box-shadow:0 3px 0 #08061c;display:flex;flex-direction:column;align-items:center;justify-content:center;font:400 clamp(11px,1.5vw,15px) "Noto Sans KR",sans-serif;color:#d9d5ff;cursor:pointer;transition:transform .05s,border-width .05s,box-shadow .05s,background .1s;touch-action:manipulation;overflow:hidden}
 .key .k{font:400 clamp(14px,2.2vw,22px)/1 "Jua",sans-serif;color:#fff}
-.key .e{font-size:clamp(10px,1.2vw,12px);color:var(--muted);line-height:1}
+.key .e{display:none}
 .key.mod{font-size:clamp(10px,1.2vw,13px);color:var(--muted);background:linear-gradient(#2a2558,#221e4c)}
 .key.home::after{content:"";position:absolute;bottom:2px;width:12px;height:2px;border-radius:2px;background:var(--muted)}
 .key.hint{background:linear-gradient(#3e6f8a,#2a4f6a);box-shadow:0 3px 0 #08061c,0 0 14px rgba(78,225,255,.6)}
