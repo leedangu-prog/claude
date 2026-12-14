@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 FONT=/usr/share/fonts/truetype/nanum/NanumSquareRoundEB.ttf
 [ -f "$FONT" ] || FONT=/usr/share/fonts/truetype/nanum/NanumSquareRoundB.ttf
 FPS=30
-SPEED=1.6          # playback speed for drawing clips (fits the video to ~3 minutes)
+SPEED=2.1          # playback speed for drawing clips (fits the video to ~3 minutes)
 BGM=bgm2.mp3
 OUT=segments
 rm -rf "$OUT"; mkdir -p "$OUT"
@@ -48,6 +48,9 @@ photo source/00_original.jpg "$(plain_label '원본 캐릭터' $PINK)" 5 "$OUT/0
 
 S1=$(step_label '1단계' '밑그림 그리기' $PURPLE)
 photo source/img8.jpg "$S1" 4 "$OUT/02_sketch.mp4"
+clip source/v0a_20261208_222427.mp4 "$S1" "$OUT/02a_v0a.mp4"
+clip source/v0b_20261208_222539.mp4 "$(step_label '1단계' '얼굴 그리기' $PURPLE)" "$OUT/02b_v0b.mp4"
+clip source/v0c_20261208_222627.mp4 "$S1" "$OUT/02c_v0c.mp4"
 clip source/v1_20261208_222712.mp4 "$S1" "$OUT/03_v1.mp4"
 clip source/v2_20261208_222805.mp4 "$S1" "$OUT/04_v2.mp4"
 clip source/v3_20261208_222829.mp4 "$S1" "$OUT/05_v3.mp4"
