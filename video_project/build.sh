@@ -95,3 +95,13 @@ FADE_START=$(python3 -c "print(max(0, $DUR - 3))")
 ffmpeg -y -loglevel error -i "$OUT/video_only.mp4" -i "$BGM" -filter_complex "[1]atrim=0:$DUR,afade=t=out:st=$FADE_START:d=3[a]" \
   -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart "이쁜_캐릭터_그림_그리기.mp4"
 echo "done: $DUR s"
+
+# Append the talking-character ending clip (has its own voice + music)
+MAIN="이쁜_캐릭터_그림_그리기.mp4"
+mv "$MAIN" "$OUT/main.mp4"
+ffmpeg -y -loglevel error -i "$OUT/main.mp4" -i source/ending_talking.mp4 -filter_complex "\
+[0:v]setsar=1[v0];[1:v]scale=1080:1920,setsar=1,fps=$FPS,fade=t=in:d=0.4[v1];\
+[0:a]aformat=sample_rates=44100:channel_layouts=stereo[a0];[1:a]aformat=sample_rates=44100:channel_layouts=stereo[a1];\
+[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]" -map "[v]" -map "[a]" \
+  -c:v libx264 -preset veryfast -crf 21 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart "$MAIN"
+echo "with ending: $(ffprobe -v error -show_entries format=duration -of csv=p=0 "$MAIN") s"
