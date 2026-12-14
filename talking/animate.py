@@ -48,11 +48,11 @@ def open_mouth(img, amount):
     if amount < 0.03:
         return img
     out = img.copy()
-    drop = int(8 + 40 * amount)
+    drop = int(6 + 26 * amount)
     lower = img.crop((MOUTH_X0 - 10, MOUTH_Y, MOUTH_X1 + 10, MOUTH_Y + LOWER_LIP_H))
     out.paste(lower, (MOUTH_X0 - 10, MOUTH_Y + drop))
     cx = (MOUTH_X0 + MOUTH_X1) // 2
-    half_w = int((MOUTH_X1 - MOUTH_X0) / 2 * (0.62 + 0.3 * amount))
+    half_w = int((MOUTH_X1 - MOUTH_X0) / 2 * (0.6 + 0.22 * amount))
     box = (cx - half_w, MOUTH_Y - 4, cx + half_w, MOUTH_Y + drop + 10)
     cavity = Image.new("RGB", img.size, (70, 18, 28))
     ImageDraw.Draw(cavity).ellipse((cx - half_w // 2, MOUTH_Y + drop - 6, cx + half_w // 2, MOUTH_Y + drop + 12), fill=(130, 45, 55))  # tongue
